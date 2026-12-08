@@ -157,7 +157,7 @@ git status --short --untracked-files=all
 - [x] Tema dan plugin berstatus aktif. Kedua file PHP lulus lint, beranda terbuka tanpa galat, dan URL tulisan berbasis slug berfungsi.
 - [x] `git check-ignore` menampilkan seluruh path contoh. `git status` menampilkan kode tema, plugin, dan lokasi fixture, tanpa core, kredensial, unggahan, atau dump.
 - [x] Catat hasil aktual, versi PHP, WordPress dan MySQL, URL, langkah di layar, file yang dibuat, dan perubahan dari rencana ini di bawah entri. Beri tanda lulus pada [indikator Fase 02](phases/02-setup-wordpress.md#indikator-lulus) setelah semua pemeriksaan berhasil.
-- [ ] Setelah meninjau daftar perubahan yang akan masuk Git, buat commit fase dengan pesan `chore: scaffold local WordPress project` dan catat hash-nya.
+- [x] Setelah meninjau daftar perubahan yang akan masuk Git, buat commit fase dengan pesan `chore: scaffold local WordPress project` dan catat hash-nya.
 
 ### Hasil verifikasi 8 Desember 2026
 
@@ -177,4 +177,15 @@ wp option get permalink_structure
 wp eval 'printf("%s\n", get_locale());'
 wp core verify-checksums
 git check-ignore wp-config.php wp-settings.php wp-admin/index.php wp-includes/version.php wp-content/uploads/example.jpg .env backup.sql backup.sql.gz
+```
+
+### Commit Fase 02
+
+Commit setup `36c8503` (`chore: scaffold local WordPress project`) memuat fondasi tema dan plugin, aturan Git, direktori fixture, breakdown fase, dan hasil verifikasi. Pemeriksaan perubahan yang disiapkan untuk commit memastikan konfigurasi lokal dan kredensial tidak ikut tercatat.
+
+```bash
+git diff --cached --check
+git commit -m "chore: scaffold local WordPress project"
+git push origin main
+git ls-remote --exit-code origin refs/heads/main
 ```
