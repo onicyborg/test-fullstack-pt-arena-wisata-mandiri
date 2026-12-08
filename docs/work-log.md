@@ -2766,3 +2766,20 @@ git diff --check
 ```
 
 Commit `4bd876f` (`feat: add page motion and form feedback`) sudah di-push ke `main` dan diverifikasi dengan `git ls-remote --exit-code origin refs/heads/main`. Filter uji dihapus dan layanan sementara dihentikan setelah verifikasi.
+
+### 8 Desember 2026 — Efek hover pada kartu pelatihan
+
+Di `wp-content/themes/fresh-consultant/style.css`, tambahkan bayangan yang lebih tegas pada `.fc-card:hover` untuk pointer presisi. Jika pengurangan gerak tidak aktif, kartu membesar 2% dengan transisi 180 ms. Kedua kelompok katalog dan rekomendasi di halaman detail memakai `.fc-card` yang sama.
+
+```css
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .fc-card {
+    transition: scale 180ms ease-out, box-shadow 180ms ease-out;
+  }
+  .fc-card:hover {
+    scale: 1.02;
+  }
+}
+```
+
+Uji browser mengonfirmasi skala 1,02 pada kartu Sertifikasi, Non Sertifikasi, dan rekomendasi detail. Kartu kembali ke ukuran awal saat pointer berpindah. Emulasi sentuh 360 px dan pengurangan gerak tidak menjalankan pembesaran. Tidak ada overflow horizontal pada ukuran yang diperiksa. `git diff --check` lulus.
