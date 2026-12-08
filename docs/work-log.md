@@ -2329,15 +2329,21 @@ Buat file ini dan salin seluruh blok mulai baris 1.
 
     function firstInvalid(step) {
         return [...steps[step].querySelectorAll('input, textarea')].find(field => {
-            if (field.name === 'phone') {
-                const value = field.value.trim();
+            const value = field.value.trim();
+            let message = '';
+
+            if (field.required && !value) {
+                message = 'Kolom ini wajib diisi.';
+            } else if (field.name === 'phone' && value) {
                 const count = value.replace(/[^0-9]/g, '').length;
-                const phoneIsValid = /^\+?[0-9 ()-]+$/.test(value) && count >= 7 && count <= 15;
-                field.setCustomValidity(value && !phoneIsValid ? 'Masukkan nomor telepon dengan 7–15 digit.' : '');
+                if (!/^\+?[0-9 ()-]+$/.test(value) || count < 7 || count > 15) {
+                    message = 'Masukkan nomor telepon dengan 7–15 digit.';
+                }
+            } else if (field.name === 'participants' && value && !/^[1-9][0-9]*$/.test(value)) {
+                message = 'Masukkan jumlah peserta minimal 1.';
             }
-            if (field.name === 'participants') {
-                field.setCustomValidity(field.value && !/^[1-9][0-9]*$/.test(field.value) ? 'Masukkan jumlah peserta minimal 1.' : '');
-            }
+
+            field.setCustomValidity(message);
             return !field.validity.valid;
         });
     }
@@ -2545,7 +2551,7 @@ Gunakan isian fiktif seperti `PT Demo`, `uji@example.test`, dan `+62 812 3456 78
 | --- | --- | --- |
 | U-05 validasi | Dari tab **Network**, ulangi POST formulir detail dengan email tidak valid. Setelah pesan muncul, perbaiki email di formulir. | Pesan muncul dekat email, isian lain bertahan, dan URL bersih dari isian pribadi. Admin menerima satu entri dengan sumber `detail`. |
 | U-05 duplikasi | Ulangi POST `admin-post.php` dengan payload dan token yang sama memakai **Edit and Resend** di Firefox, atau **Copy as cURL** lalu jalankan perintah dua kali untuk data fiktif. Muat ulang halaman setelah redirect. | Jumlah entri baru bertambah tepat satu. Setelah refresh, browser tetap pada permintaan GET. |
-| U-06 | Buka CTA detail, coba jumlah peserta 0, isi data valid, lalu maju, kembali, dan tinjau. Ulangi dari **Hubungi Kami** dan sekali lagi dengan JavaScript dimatikan. | Judul terisi dari detail, judul bisa diketik pada jalur umum, data bertahan saat kembali, dan mode satu halaman tanpa JavaScript juga menyimpan sumber `pendaftaran`. |
+| U-06 | Buka CTA detail, coba jumlah peserta 0 dan nama perusahaan berisi spasi saja, lalu perbaiki data, maju, kembali, dan tinjau. Ulangi dari **Hubungi Kami** dan sekali lagi dengan JavaScript dimatikan. | Judul terisi dari detail, judul bisa diketik pada jalur umum, data bertahan saat kembali, dan mode satu halaman tanpa JavaScript juga menyimpan sumber `pendaftaran`. |
 | U-07 | Kirim pesan fiktif berisi markup. Ulangi POST lokal setelah mengganti nilai nonce. Coba buka pendaftaran dengan ID privat. Akses URL publik entri dan coba halaman admin dengan akun Subscriber uji. | Markup dirender aman, nonce salah memberi HTTP 403, ID privat membuka formulir umum, dan admin yang berwenang bisa membaca entri privat. |
 | Admin dan tema | Buka **Permintaan Pelatihan** dan klik entri kedua sumber. Di instalasi uji, aktifkan tema WordPress standar sementara, periksa entri, lalu aktifkan kembali **Fresh Consultant**. | Daftar menampilkan ID, sumber, dan waktu. Isi lengkap tetap terbaca selama plugin aktif. |
 | Layout dan keyboard | Periksa pendaftaran dan detail pada 360, 768, dan 1440 px. Gunakan Tab dan Enter untuk pindah kolom dan menjalankan tombol. | Tidak ada overflow horizontal, fokus terbaca, pesan validasi dekat dengan kolom, dan indikator langkah mengikuti formulir. |
@@ -2573,4 +2579,17 @@ Setelah semua hasil lokal tercatat, centang [indikator Fase 04](phases/04-formul
 - **Tindakan di WP Admin** …
 - **Perintah dan hasil** …
 - **Skenario uji, hasil, dan perbaikan** …
+```
+
+### Perbaikan hasil review Fase 04 — 8 Desember 2026
+
+- Di `assets/registration.js` dalam tema, `firstInvalid()` memeriksa nilai yang sudah dipangkas di tepinya. Kolom wajib yang hanya berisi spasi menampilkan pesan **Kolom ini wajib diisi** dan fokus tetap pada kolom tersebut. Validasi angka dan telepon tetap berjalan, serta pesan sebelumnya dibersihkan saat isian diperiksa lagi.
+- Di `style.css`, hapus salinan kedua blok `/* Formulir pelatihan */`. Isi blok CSS yang dipertahankan identik dengan blok pertama sebelum perbaikan.
+- Uji browser lokal sebelum menyimpan data. Judul pelatihan umum, nama perusahaan, dan nama lengkap berisi spasi tertahan. Jumlah peserta nol dan nomor telepon terlalu pendek juga tertahan. Setelah isian diperbaiki, tombol **Kembali** mempertahankan data dan tinjauan menampilkan nilai yang benar. Tidak ada overflow horizontal pada 360, 768, dan 1440 px.
+
+```bash
+node --check wp-content/themes/fresh-consultant/assets/registration.js
+git diff --check
+git diff --cached --check
+git commit -m "fix: tighten registration step validation"
 ```

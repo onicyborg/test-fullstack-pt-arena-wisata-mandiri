@@ -44,15 +44,21 @@
 
     function firstInvalid(step) {
         return [...steps[step].querySelectorAll('input, textarea')].find(field => {
-            if (field.name === 'phone') {
-                const value = field.value.trim();
+            const value = field.value.trim();
+            let message = '';
+
+            if (field.required && !value) {
+                message = 'Kolom ini wajib diisi.';
+            } else if (field.name === 'phone' && value) {
                 const count = value.replace(/[^0-9]/g, '').length;
-                const phoneIsValid = /^\+?[0-9 ()-]+$/.test(value) && count >= 7 && count <= 15;
-                field.setCustomValidity(value && !phoneIsValid ? 'Masukkan nomor telepon dengan 7–15 digit.' : '');
+                if (!/^\+?[0-9 ()-]+$/.test(value) || count < 7 || count > 15) {
+                    message = 'Masukkan nomor telepon dengan 7–15 digit.';
+                }
+            } else if (field.name === 'participants' && value && !/^[1-9][0-9]*$/.test(value)) {
+                message = 'Masukkan jumlah peserta minimal 1.';
             }
-            if (field.name === 'participants') {
-                field.setCustomValidity(field.value && !/^[1-9][0-9]*$/.test(field.value) ? 'Masukkan jumlah peserta minimal 1.' : '');
-            }
+
+            field.setCustomValidity(message);
             return !field.validity.valid;
         });
     }
