@@ -18,10 +18,17 @@ function fc_demo_term( $taxonomy, $slug, $name ) {
 }
 
 $categories = array(
-    fc_demo_term( 'kategori_pelatihan', 'keselamatan', 'Keselamatan Kerja' ),
-    fc_demo_term( 'kategori_pelatihan', 'operasional', 'Operasional' ),
-    fc_demo_term( 'kategori_pelatihan', 'manajemen', 'Manajemen' ),
+    'keselamatan' => fc_demo_term( 'kategori_pelatihan', 'keselamatan', 'Keselamatan Kerja' ),
+    'operasional' => fc_demo_term( 'kategori_pelatihan', 'operasional', 'Operasional' ),
+    'manajemen'   => fc_demo_term( 'kategori_pelatihan', 'manajemen', 'Manajemen' ),
 );
+$category_overrides = array(
+    'Komunikasi Tim'       => 'manajemen',
+    'Pertolongan Pertama'  => 'keselamatan',
+    'Rapat Operasional'    => 'operasional',
+    'Budaya Keselamatan'   => 'keselamatan',
+);
+$category_order = array_keys( $categories );
 $methods = array(
     fc_demo_term( 'metode_pelatihan', 'online', 'Online' ),
     fc_demo_term( 'metode_pelatihan', 'tatap-muka', 'Tatap Muka' ),
@@ -113,7 +120,8 @@ foreach ( $programs as $group => $titles ) {
             'facilities'      => 'Contoh materi latihan.',
             'training_method' => 'Pembahasan konsep dan latihan berbasis kasus.',
         ) );
-        $assigned = wp_set_object_terms( $post_id, array( $categories[ intdiv( $index, 3 ) % count( $categories ) ] ), 'kategori_pelatihan' );
+        $category = $category_overrides[ $title ] ?? $category_order[ intdiv( $index, 3 ) % count( $categories ) ];
+        $assigned = wp_set_object_terms( $post_id, $categories[ $category ], 'kategori_pelatihan' );
         if ( is_wp_error( $stored ) || is_wp_error( $assigned ) ) {
             WP_CLI::error( ( is_wp_error( $stored ) ? $stored : $assigned )->get_error_message() );
         }

@@ -40,10 +40,11 @@ Tema dan plugin WordPress untuk tes Fullstack Website Developer PT Arena Wisata 
    wp post create --post_type=page --post_status=publish --post_title=Pendaftaran --post_name=pendaftaran
    ```
 
-4. Isi database dengan 26 pelatihan fiktif, masing-masing 13 entri Sertifikasi dan Non Sertifikasi. Skrip bisa diulang untuk memperbarui entri demo yang sama. Gunakan nama admin yang dibuat saat instalasi bila berbeda dari contoh.
+4. Isi database dengan 26 pelatihan fiktif, masing-masing 13 entri Sertifikasi dan Non Sertifikasi. Impor foto kategori sebagai **Featured Image** untuk entri demo yang belum memiliki foto. Gunakan nama admin yang dibuat saat instalasi bila berbeda dari contoh.
 
    ```bash
    wp eval-file fixtures/training-demo.php --user=onicyborg
+   wp eval-file fixtures/training-images.php --user=onicyborg
    wp server --host=127.0.0.1 --port=8081
    ```
 
@@ -62,6 +63,6 @@ Pakai data fiktif saat menguji formulir. Kedua formulir mencatat permintaan di W
 
 ## Pengerjaan dan bantuan AI
 
-Kandidat menyiapkan database lokal melalui phpMyAdmin, memasang WordPress, mengaktifkan tema dan plugin, serta menerapkan bagian katalog, detail, dan formulir secara manual mengikuti panduan pengerjaan. Codex membantu menyusun breakdown, menulis contoh kode, menerapkan revisi visual dari mockup, memasang halaman pendaftaran tiga langkah, memperbaiki validasi, dan menjalankan verifikasi. Foto hero katalog direkonstruksi dengan ImageGen dari mockup yang disediakan.
+Kandidat menyiapkan database lokal melalui phpMyAdmin, memasang WordPress, mengaktifkan tema dan plugin, serta menerapkan bagian katalog, detail, dan formulir secara manual mengikuti panduan pengerjaan. Codex membantu menyusun breakdown, menulis contoh kode, menerapkan revisi visual dari mockup, memasang halaman pendaftaran tiga langkah, memperbaiki validasi, dan menjalankan verifikasi. ImageGen digunakan untuk merekonstruksi foto hero katalog dari mockup dan membuat tiga foto kategori untuk data demo.
 
 Rincian perubahan, sumber aset, perintah, dan hasil uji ada di [work log](docs/work-log.md). Spesifikasi awal ada di [Project Brief](docs/project-brief.md), [PRD](docs/prd.md), dan [SRS](docs/srs.md).

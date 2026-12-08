@@ -2674,3 +2674,52 @@ git ls-remote --exit-code origin refs/heads/main
 ```
 
 Rilis siap dikirim melalui formulir tes. Pengiriman URL repositori oleh kandidat belum tercatat.
+
+## 8 Desember 2026 — Foto kategori pelatihan demo
+
+### Aset dan pemetaan
+
+Buat tiga ilustrasi fotografis fiktif dengan ImageGen bawaan. Semua gambar memakai komposisi lanskap 3:2 dan subjek di tengah agar aktivitasnya tetap terlihat pada potongan kartu yang lebih sempit. Ekspor ke WebP 1200 × 800 dengan Pillow, resampling Lanczos dan `quality=82, method=6`.
+
+| Kategori | Adegan | File sumber | Sertifikasi | Non Sertifikasi |
+| --- | --- | --- | ---: | ---: |
+| Keselamatan Kerja | Pemeriksaan perlengkapan keselamatan oleh instruktur dan peserta | `fixtures/images/pelatihan-keselamatan.webp` | 6 | 6 |
+| Operasional | Pemeriksaan stok dengan pemindai di gudang | `fixtures/images/pelatihan-operasional.webp` | 3 | 4 |
+| Manajemen | Diskusi perencanaan tim dalam sesi pelatihan | `fixtures/images/pelatihan-manajemen.webp` | 4 | 3 |
+
+Prompt dasar yang dikirim ke ImageGen untuk ketiga aset.
+
+```text
+Photorealistic editorial website photograph for an Indonesian professional training catalogue. Landscape 3:2, medium-wide scene, main people and action centered for a 2:1 card crop. Authentic candid gesture, realistic hands and equipment, restrained corporate blues with balanced natural daylight and real texture, no logos, no writing, no watermark.
+```
+
+- **Keselamatan Kerja.** Two Indonesian workers wearing hard hats, clear safety glasses and high-visibility vests in a tidy industrial training bay. One instructor demonstrates a pre-use inspection of a safety harness on a clean bench; the trainee looks at the buckles. Calm professional occupational safety workshop.
+- **Operasional.** An Indonesian warehouse instructor and participant in a clean logistics aisle practicing stock control: barcode scanner held near an unmarked small cardboard carton, organized pallet racks and boxes softly out of focus, contemporary industrial workplace, practical operations training.
+- **Manajemen.** A small group of Indonesian adult professionals in business-casual clothes collaboratively planning a project in a daylight training room. One presenter and two participants review a sheet with abstract colored blocks spread across a meeting table. Warm engaged expressions and varied ages, composed like a real leadership workshop.
+
+### Fixture dan pembaruan data lokal
+
+1. Pada [`fixtures/training-demo.php`](../fixtures/training-demo.php), tambahkan `$category_overrides` untuk Komunikasi Tim → Manajemen, Pertolongan Pertama → Keselamatan Kerja, Rapat Operasional → Operasional, dan Budaya Keselamatan → Keselamatan Kerja. Saat membuat data demo, pilih kategori dari pemetaan judul sebelum memakai urutan awal.
+
+   ```php
+   $category = $category_overrides[ $title ] ?? $category_order[ intdiv( $index, 3 ) % count( $categories ) ];
+   $assigned = wp_set_object_terms( $post_id, $categories[ $category ], 'kategori_pelatihan' );
+   ```
+
+2. Tambahkan [`fixtures/training-images.php`](../fixtures/training-images.php). Skrip memilih entri `pelatihan` terbit yang bertanda `_fc_demo_id` dan belum memiliki Featured Image. WordPress mengimpor satu media per kategori beserta teks alternatif, mencatat nama sumber di `_fc_demo_photo`, lalu memasangnya dengan `set_post_thumbnail()`. Pada impor berikutnya, skrip dapat memakai kembali media tersebut. Tema memakai Featured Image yang sama di kartu dan detail.
+3. Perbarui empat kategori pada data demo lokal dengan ID yang telah diperiksa. Jalankan impor foto secara terpisah agar isi dan jadwal pelatihan yang sudah ada tetap terjaga. Tambahkan command impor pada langkah fixture di [README](../README.md).
+
+   ```bash
+   export PATH="$HOME/.config/FlyEnv/app/static-php-8.3.32/bin:$PATH"
+   wp post term set 23 kategori_pelatihan manajemen --by=slug
+   wp post term set 24 kategori_pelatihan keselamatan --by=slug
+   wp post term set 36 kategori_pelatihan operasional --by=slug
+   wp post term set 37 kategori_pelatihan keselamatan --by=slug
+   wp eval-file fixtures/training-images.php --user=onicyborg
+   ```
+
+### Verifikasi
+
+- Impor pertama memasang 26 Featured Image. Impor ulang melaporkan 0 pembaruan. Pemeriksaan melalui `wp eval` menemukan tepat tiga lampiran demo, 26 pelatihan dengan lampiran yang sesuai kategori, dan teks alternatif pada setiap lampiran.
+- Katalog pada 360 dan 1440 px menampilkan tiga foto yang berbeda di kedua kelompok tanpa overflow horizontal. Pada detail **Operator Gudang**, foto Operasional dimuat dengan teks alternatif yang benar. Potongan kartu juga diperiksa secara visual pada 1200 px.
+- `php -l fixtures/training-demo.php`, `php -l fixtures/training-images.php`, dan `git diff --check` lulus. Git melacak sumber WebP di `fixtures/images/`. Salinan dalam `wp-content/uploads/` diabaikan dan dibentuk kembali saat impor.
