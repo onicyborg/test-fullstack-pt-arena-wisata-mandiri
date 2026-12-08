@@ -25,7 +25,7 @@ add_action( 'init', static function () {
 } );
 
 function fc_request_payload( WP_Post $post ): array {
-    $data = json_decode( $post->post_content, true );
+    $data = json_decode( get_post_field( 'post_content', $post->ID, 'raw' ), true );
     return is_array( $data ) ? $data : array();
 }
 

@@ -2593,3 +2593,72 @@ git diff --check
 git diff --cached --check
 git commit -m "fix: tighten registration step validation"
 ```
+
+## 8 Desember 2026 — Verifikasi dan pengiriman Fase 05
+
+### Instalasi bersih
+
+1. Salin file yang dilacak Git dengan `git archive HEAD | tar -x -C "$FC_RELEASE_SITE"` ke direktori sementara. Jalankan MySQL 9.6.0 dengan direktori data dan port loopback terpisah. Buat database kosong `arena_wisata_wp` dan akun khusus uji. Gunakan port web sementara pada `FC_SITE_URL` dan perintah `wp server`. Pengujian memakai data fiktif di instalasi sementara.
+2. Dari direktori salinan, gunakan PHP FlyEnv 8.3.32 dan WP-CLI 3.0.1. Unduh WordPress 7.1.5, buat konfigurasi koneksi, pasang WordPress dalam bahasa Inggris, aktifkan tema dan plugin, atur permalink, lalu buat halaman **Pendaftaran**. Rangkaian command berikut dicatat tanpa nilai kredensial. Variabel `FC_DB_NAME`, `FC_DB_USER`, `FC_DB_HOST`, `FC_SITE_URL`, dan `FC_SITE_PORT` mengacu ke instalasi uji.
+
+   ```bash
+   export PATH="$HOME/.config/FlyEnv/app/static-php-8.3.32/bin:$PATH"
+   wp core download --version=7.1.5
+   wp config create --dbname="$FC_DB_NAME" --dbuser="$FC_DB_USER" --dbhost="$FC_DB_HOST" --dbcharset=utf8mb4 --prompt=dbpass --quiet
+   wp core install --url="$FC_SITE_URL" --title="Fresh Consultant" --admin_user=onicyborg --admin_email=admin@example.test --skip-email --locale=en_US --prompt=admin_password --quiet
+   wp plugin activate fresh-consultant-core
+   wp theme activate fresh-consultant
+   wp rewrite structure '/%postname%/'
+   wp rewrite flush
+   wp post create --post_type=page --post_status=publish --post_title=Pendaftaran --post_name=pendaftaran
+   wp eval-file fixtures/training-demo.php --user=onicyborg
+   wp core verify-checksums
+   wp server --host=127.0.0.1 --port="$FC_SITE_PORT"
+   ```
+
+3. Jalankan kembali perintah fixture. Kedua eksekusi melaporkan 26 pelatihan yang sama dan tidak membuat duplikat. Checksum core WordPress lulus. Tulis panduan instalasi, rute demo, serta kontribusi kandidat dan AI di [README](../README.md). Uji opsi `--quiet` pada prompt konfigurasi karena WP-CLI dapat menampilkan ulang argumen dari prompt saat opsi tersebut absen.
+
+### Perbaikan selama verifikasi
+
+Di `wp-content/themes/fresh-consultant/header.php` baris 4, tambahkan target pencarian berdasarkan status plugin. Pada tautan `.fc-search-link` di baris 46, ganti fragmen tetap `#pencarian` dengan `$search_anchor`. Sebelumnya Enter pada ikon pencarian menggulir ke bagian pencarian dan fokus tetap pada dokumen. Pengujian ulang memastikan fokus pindah ke kolom `fc-q`.
+
+```php
+$search_anchor = function_exists('fc_training_summary') ? '#fc-q' : '#pencarian';
+```
+
+```php
+<a class="fc-search-link" href="<?php echo esc_url(home_url('/') . $search_anchor); ?>" aria-label="Cari pelatihan">
+```
+
+Di `wp-content/plugins/fresh-consultant-core/includes/requests.php` baris 28, ganti akses langsung ke `$post->post_content` pada `fc_request_payload()`. Layar edit WP Admin memberikan konten yang sudah difilter, sehingga `json_decode()` gagal dan panel hanya menampilkan waktu masuk. Ambil konten mentah berdasarkan ID agar panel bisa membaca JSON yang sudah tersimpan.
+
+```php
+$data = json_decode( get_post_field( 'post_content', $post->ID, 'raw' ), true );
+```
+
+### Hasil uji rilis
+
+| Skenario | Hasil |
+| --- | --- |
+| U-01 | Lulus. Katalog, detail, dan pendaftaran diuji di Chromium pada 360, 768, dan 1440 px serta diperiksa di Firefox ESR desktop pada 1440 px. Tidak ada overflow halaman di Chromium. Katalog memakai 1, 2, dan 3 kolom sesuai lebar. Jadwal terbaca dan panel pendaftaran berada di atas formulir pada viewport kecil. Menu desktop dan ponsel serta fokus kolom pencarian berfungsi dengan keyboard. |
+| U-02 | Lulus. Kata kunci, metode, kota, dan urutan tanggal menghasilkan daftar yang sesuai. Keadaan filter ada di URL. Kombinasi kosong menampilkan pesan dan tautan reset mengembalikan katalog. |
+| U-03 | Lulus. Paginasi Sertifikasi dan Non Sertifikasi masing-masing memiliki 12 kartu pada halaman pertama dan 1 kartu pada halaman kedua. Perpindahan halaman kedua grup independen, dan perubahan filter serta reset memulai kembali dari halaman pertama. |
+| U-04 | Lulus. Tanggal, lokasi, dan metode konsisten pada kartu dan detail. Akordeon dapat dibuka dan ditutup dengan Enter, tautan Jadwal menuju tabel, dan kartu rekomendasi mengarah ke pelatihan lain. |
+| U-05 | Lulus. Email salah menampilkan pesan dan mempertahankan isian lain. Dua POST bersamaan dengan token yang sama hanya menyimpan satu entri. Refresh konfirmasi tidak menambah kiriman. Formulir detail juga dikirim lewat keyboard pada browser. |
+| U-06 | Lulus. CTA mengisi judul pelatihan, peserta nol tertahan, tombol Kembali mempertahankan isian, dan ringkasan tampil sebelum kirim. Formulir umum dibuka lewat **Hubungi Kami** dengan judul yang dapat diisi. POST pendaftaran tanpa JavaScript berhasil. URL konfirmasi tidak membawa data kontak. |
+| U-07 | Lulus. Markup dibersihkan, nonce tidak valid ditolak, dan pelatihan yang diprivatkan setelah formulir dibuka ditolak saat POST. REST publik dan tautan publik ke entri privat mengembalikan 404. Akses daftar dan detail WP Admin dari Subscriber mengembalikan 403. |
+| U-08 | Lulus. Di **WP Admin → Pelatihan**, ubah tanggal, kota, dan tempat demo lalu klik **Update**. Katalog dan detail menampilkan tanggal serta kota baru. Di **Permintaan Pelatihan**, Administrator dapat membuka entri dari kedua sumber dan membaca isinya setelah perbaikan. Entri tetap dapat dibuka saat tema diganti sementara. |
+
+PR-10 bersifat opsional dan transisi tambahan tidak diterapkan pada rilis ini. U-09 tidak diperlukan.
+
+### Pemeriksaan sebelum commit
+
+Jalankan lint PHP dan JavaScript, periksa whitespace, status Git, dan aturan pengabaian untuk konfigurasi lokal, core, unggahan, `.env`, serta dump. Checklist Fase 04 ditutup setelah alur formulir dan WP Admin lulus. Bukti commit GitHub dicatat setelah push berhasil.
+
+```bash
+find wp-content/plugins/fresh-consultant-core wp-content/themes/fresh-consultant fixtures -name '*.php' -print0 | xargs -0 -n1 php -l
+node --check wp-content/themes/fresh-consultant/assets/registration.js
+git diff --check
+git check-ignore wp-config.php wp-admin/index.php wp-includes/version.php wp-content/uploads/2026/demo.jpg .env database.sql
+git status --short --branch
+```

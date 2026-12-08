@@ -15,11 +15,11 @@
 
 ## Indikator lulus
 
-- [ ] U-05 lulus. Kesalahan email ditampilkan tanpa menghilangkan isian yang valid. Kiriman yang diperbaiki muncul di WP Admin. Refresh dan dua kiriman dengan token yang sama menghasilkan satu entri.
-- [ ] U-06 lulus. CTA mengisi judul dari pelatihan terbit. Jalur umum, input tidak valid, navigasi maju dan kembali, tinjau, dan pengiriman tanpa JavaScript berfungsi sesuai PRD dan SRS.
-- [ ] U-07 lulus. Markup dirender aman, nonce atau referensi pelatihan privat ditolak sesuai konteks formulir, dan data permintaan tidak dapat diakses dari jalur publik atau akun tanpa akses yang sesuai.
-- [ ] Admin bisa melihat kedua sumber kiriman beserta waktu dan isi. Data tetap dapat diakses dari WP Admin saat tema diganti dan plugin masih aktif.
-- [ ] Kedua formulir dan tautan navigasi dapat digunakan dengan keyboard. Data pribadi tidak masuk ke URL dan pesan penerimaan hanya muncul setelah data tersimpan.
+- [x] U-05 lulus. Kesalahan email ditampilkan tanpa menghilangkan isian yang valid. Kiriman yang diperbaiki muncul di WP Admin. Refresh dan dua kiriman dengan token yang sama menghasilkan satu entri.
+- [x] U-06 lulus. CTA mengisi judul dari pelatihan terbit. Jalur umum, input tidak valid, navigasi maju dan kembali, tinjau, dan pengiriman tanpa JavaScript berfungsi sesuai PRD dan SRS.
+- [x] U-07 lulus. Markup dirender aman, nonce atau referensi pelatihan privat ditolak sesuai konteks formulir, dan data permintaan tidak dapat diakses dari jalur publik atau akun tanpa akses yang sesuai.
+- [x] Admin bisa melihat kedua sumber kiriman beserta waktu dan isi. Data tetap dapat diakses dari WP Admin saat tema diganti dan plugin masih aktif.
+- [x] Kedua formulir dan tautan navigasi dapat digunakan dengan keyboard. Data pribadi tidak masuk ke URL dan pesan penerimaan hanya muncul setelah data tersimpan.
 
 **Commit usulan** `feat: add training request flows`
 

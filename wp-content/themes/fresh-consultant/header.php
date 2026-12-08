@@ -1,6 +1,7 @@
 <?php
 $links = fc_theme_navigation();
 $contact_url = function_exists('fc_registration_url') ? fc_registration_url() : home_url('/') . '#kontak';
+$search_anchor = function_exists('fc_training_summary') ? '#fc-q' : '#pencarian';
 ?>
 <!doctype html>
 <html <?php language_attributes(); ?>>
@@ -42,7 +43,7 @@ $contact_url = function_exists('fc_registration_url') ? fc_registration_url() : 
                 <?php endforeach; ?>
             </nav>
             <div class="fc-header-actions">
-                <a class="fc-search-link" href="<?php echo esc_url(home_url('/') . '#pencarian'); ?>" aria-label="Cari pelatihan">
+                <a class="fc-search-link" href="<?php echo esc_url(home_url('/') . $search_anchor); ?>" aria-label="Cari pelatihan">
                     <?php fc_theme_icon('search'); ?>
                 </a>
                 <a class="fc-button fc-contact-link" href="<?php echo esc_url( $contact_url ); ?>">Hubungi Kami</a>
