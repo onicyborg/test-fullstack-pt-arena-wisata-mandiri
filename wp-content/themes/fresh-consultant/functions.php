@@ -31,3 +31,12 @@ add_action( 'customize_register', static function ( $customizer ) {
 
 require_once get_template_directory() . '/inc/catalog-query.php';
 require_once get_template_directory() . '/inc/presentation.php';
+require_once get_template_directory() . '/inc/request-view.php';
+
+add_action( 'wp_enqueue_scripts', static function () {
+    if ( is_page( 'pendaftaran' ) ) {
+        $file = '/assets/registration.js';
+        wp_enqueue_script( 'fresh-consultant-registration', get_theme_file_uri( $file ), array(),
+            (string) filemtime( get_theme_file_path( $file ) ), true );
+    }
+} );

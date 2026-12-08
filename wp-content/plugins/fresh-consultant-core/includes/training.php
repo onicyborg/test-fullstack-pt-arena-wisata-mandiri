@@ -13,6 +13,7 @@ function fc_register_training() {
         ),
         'public'        => true,
         'has_archive'   => false,
+        'query_var'     => false,
         'rewrite'       => array( 'slug' => 'pelatihan', 'with_front' => false ),
         'supports'      => array( 'title', 'editor', 'thumbnail' ),
         'menu_icon'     => 'dashicons-welcome-learn-more',

@@ -1744,3 +1744,833 @@ wp post list --post_type=pelatihan --post_status=publish --format=count
 git diff --cached --check
 git commit -m "feat: build training catalog and detail"
 ```
+
+## 8 Desember 2026 — Rencana manual Fase 04
+
+**Status.** Panduan dan kode siap diterapkan manual. Kode contoh diuji di salinan WordPress terpisah. Tema, plugin, database, dan status kelulusan pada instalasi proyek belum diubah untuk Fase 04. Periksa [indikator Fase 03](phases/03-katalog-dan-detail.md#indikator-lulus) sebelum memulai. Acuan fase ini ada di [Fase 04](phases/04-formulir-dan-admin.md), [PRD](prd.md), dan [SRS](srs.md#pemrosesan-formulir).
+
+Nomor baris mengacu pada file setelah revisi visual Fase 03. Jika sebelumnya sudah ada edit tambahan, cari potongan kode yang disebutkan sebagai penanda. Buat file baru sebelum menambahkan baris `require_once` yang memuatnya.
+
+### 1. Siapkan lingkungan dan cek halaman detail
+
+Dari root proyek, pastikan instalasi dan plugin tersedia, serta cek rute detail dari fixture. Jalankan server dari terminal terpisah jika port 8081 belum aktif.
+
+```bash
+cd "/home/geats/Project/PT Arena Wisata Mandiri"
+export PATH="$HOME/.config/FlyEnv/app/static-php-8.3.32/bin:$PATH"
+wp core is-installed
+wp plugin get fresh-consultant-core --fields=name,status
+wp option get permalink_structure
+wp post list --post_type=pelatihan --post_status=publish --fields=ID,post_name --format=table
+git status --short --branch
+```
+
+Jika server belum aktif, jalankan perintah ini di terminal terpisah dari root proyek.
+
+```bash
+wp server --host=127.0.0.1 --port=8081
+```
+
+**Cek.** Buka [detail Keselamatan Dasar](http://127.0.0.1:8081/pelatihan/demo-keselamatan-dasar/) dan salin ID pelatihan terbit dari keluaran WP-CLI. Contoh berikut menyebutnya `ID_PELATIHAN`. Saat mengetik URL uji, ganti nama tersebut dengan angka yang kamu dapat.
+
+### 2. Buat penyimpanan permintaan dan handler POST
+
+Plugin mendaftarkan tipe konten privat `permintaan`. WP Admin menampilkan daftar dan isi entri untuk pengguna dengan capability `manage_options`. Setiap entri menyimpan sumber, referensi pelatihan, dan isian yang telah divalidasi. Nama serta kontak berada di isi entri privat. Kunci MySQL mencegah dua pengiriman dengan token yang sama membuat dua entri.
+
+Ketika ada kesalahan yang bisa diperbaiki, handler mengembalikan pengunjung ke formulir dengan HTTP 303. Cookie berisi penanda acak. Isian yang aman serta pesan kesalahan disimpan sementara di server selama paling lama lima menit tanpa masuk ke URL. Setelah berhasil, pesan konfirmasi ditampilkan berdasarkan hasil penyimpanan. [Handler POST WordPress](https://developer.wordpress.org/reference/hooks/admin_post_nopriv_action/) · [Nonce WordPress](https://developer.wordpress.org/apis/security/nonces/) · [Kunci MySQL](https://dev.mysql.com/doc/refman/9.7/en/locking-functions.html)
+
+#### `wp-content/plugins/fresh-consultant-core/includes/requests.php`
+
+Buat file ini dan salin seluruh blok mulai baris 1.
+
+```php
+<?php
+defined( 'ABSPATH' ) || exit;
+
+add_action( 'init', static function () {
+    register_post_type( 'permintaan', array(
+        'labels' => array(
+            'name' => 'Permintaan Pelatihan',
+            'singular_name' => 'Permintaan Pelatihan',
+            'edit_item' => 'Detail Permintaan',
+        ),
+        'public' => false, 'publicly_queryable' => false, 'show_ui' => true,
+        'show_in_rest' => false, 'show_in_nav_menus' => false, 'exclude_from_search' => true,
+        'has_archive' => false, 'rewrite' => false, 'query_var' => false,
+        'supports' => false, 'map_meta_cap' => false, 'menu_icon' => 'dashicons-feedback',
+        'capabilities' => array(
+            'edit_post' => 'manage_options', 'read_post' => 'manage_options',
+            'edit_posts' => 'manage_options', 'edit_others_posts' => 'manage_options',
+            'edit_private_posts' => 'manage_options', 'edit_published_posts' => 'manage_options',
+            'read_private_posts' => 'manage_options', 'publish_posts' => 'manage_options',
+            'create_posts' => 'do_not_allow', 'delete_post' => 'do_not_allow',
+            'delete_posts' => 'do_not_allow', 'delete_private_posts' => 'do_not_allow',
+            'delete_others_posts' => 'do_not_allow',
+        ),
+    ) );
+} );
+
+function fc_request_payload( WP_Post $post ): array {
+    $data = json_decode( $post->post_content, true );
+    return is_array( $data ) ? $data : array();
+}
+
+add_filter( 'the_title', static function ( $title, $id ) {
+    return is_admin() && $id && get_post_type( $id ) === 'permintaan'
+        ? sprintf( 'Permintaan #%d', $id )
+        : $title;
+}, 10, 2 );
+
+add_filter( 'manage_permintaan_posts_columns', static function () {
+    return array( 'title' => 'Permintaan', 'fc_source' => 'Sumber', 'date' => 'Waktu Masuk' );
+} );
+
+add_action( 'manage_permintaan_posts_custom_column', static function ( $column, $id ) {
+    if ( $column === 'fc_source' && current_user_can( 'manage_options' ) ) {
+        $data = fc_request_payload( get_post( $id ) );
+        echo esc_html( $data['source'] ?? '' );
+    }
+}, 10, 2 );
+
+add_action( 'add_meta_boxes_permintaan', static function () {
+    remove_meta_box( 'submitdiv', 'permintaan', 'side' );
+    add_meta_box( 'fc_request_data', 'Isi Permintaan', static function ( WP_Post $post ) {
+        if ( ! current_user_can( 'manage_options' ) ) {
+            return;
+        }
+        $data = fc_request_payload( $post );
+        $fields = array(
+            'source' => 'Sumber', 'training_id' => 'ID Pelatihan', 'title' => 'Judul Pelatihan',
+            'participants' => 'Jumlah Peserta', 'company' => 'Nama Perusahaan',
+            'name' => 'Nama Lengkap', 'email' => 'Email', 'phone' => 'No. HP', 'message' => 'Pesan',
+        );
+        echo '<dl>';
+        printf( '<dt><strong>Waktu Masuk</strong></dt><dd>%s</dd>', esc_html( get_the_date( 'Y-m-d H:i', $post ) ) );
+        foreach ( $fields as $key => $label ) {
+            if ( isset( $data[ $key ] ) && $data[ $key ] !== '' && $data[ $key ] !== 0 ) {
+                printf( '<dt><strong>%s</strong></dt><dd>%s</dd>', esc_html( $label ), nl2br( esc_html( (string) $data[ $key ] ) ) );
+            }
+        }
+        echo '</dl>';
+    }, 'permintaan', 'normal', 'high' );
+} );
+
+function fc_request_training( int $id ): ?WP_Post {
+    if ( $id < 1 ) {
+        return null;
+    }
+    $post = get_post( $id );
+    return $post instanceof WP_Post && $post->post_type === 'pelatihan'
+        && $post->post_status === 'publish' && $post->post_password === '' ? $post : null;
+}
+
+function fc_registration_url( int $training_id = 0 ): string {
+    $page = get_page_by_path( 'pendaftaran' );
+    $url = $page && $page->post_status === 'publish' ? get_permalink( $page ) : home_url( '/pendaftaran/' );
+    return $training_id ? add_query_arg( 'pelatihan', $training_id, $url ) : $url;
+}
+
+function fc_request_text( array $input, string $key ): string {
+    return isset( $input[ $key ] ) && is_string( $input[ $key ] )
+        ? trim( wp_unslash( $input[ $key ] ) ) : '';
+}
+
+function fc_request_action( string $source, int $id, string $token ): string {
+    return sprintf( 'fc_request:%s:%d:%s', $source, $id, $token );
+}
+
+function fc_request_validate( array $input, string $source, ?WP_Post $training ): array {
+    $errors = array();
+    $data = array( 'source' => $source, 'training_id' => $training ? $training->ID : 0 );
+    foreach ( array( 'title' => 150, 'company' => 150, 'name' => 150, 'email' => 254, 'phone' => 40, 'message' => 2000 ) as $key => $max ) {
+        $raw = $key === 'title' && $training ? get_the_title( $training ) : fc_request_text( $input, $key );
+        $required = $key !== 'message' || $source === 'detail';
+        $value = $key === 'message' ? sanitize_textarea_field( $raw ) : sanitize_text_field( $raw );
+        $data[ $key ] = mb_substr( $value, 0, $max );
+        if ( array_key_exists( $key, $input ) && ! is_string( $input[ $key ] ) && ! ( $key === 'title' && $training ) ) {
+            $errors[ $key ] = 'Masukkan satu nilai untuk kolom ini.';
+        } elseif ( mb_strlen( $raw ) > $max && ! ( $key === 'title' && $training ) ) {
+            $errors[ $key ] = sprintf( 'Maksimal %d karakter.', $max );
+        } elseif ( $required && $value === '' ) {
+            $errors[ $key ] = 'Kolom ini wajib diisi.';
+        } elseif ( $key === 'email' && ! is_email( $raw ) ) {
+            $errors[ $key ] = 'Masukkan alamat email yang valid.';
+        } elseif ( $key === 'phone' ) {
+            $digits = preg_replace( '/[^0-9]/', '', $raw );
+            if ( ! preg_match( '/^\+?[0-9 ()-]+$/D', $raw ) || strlen( $digits ) < 7 || strlen( $digits ) > 15 ) {
+                $errors[ $key ] = 'Masukkan nomor telepon dengan 7–15 digit.';
+            }
+        }
+    }
+    if ( $source === 'pendaftaran' ) {
+        $raw = fc_request_text( $input, 'participants' );
+        $count = filter_var( $raw, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+        $data['participants'] = $count !== false ? $count : mb_substr( sanitize_text_field( $raw ), 0, 20 );
+        if ( $count === false ) {
+            $errors['participants'] = 'Masukkan jumlah peserta minimal 1.';
+        }
+    }
+    return array( $data, $errors );
+}
+
+function fc_request_store( array $data, string $token ) {
+    global $wpdb;
+    $key = hash( 'sha256', $token );
+    $lock = 'fc_' . substr( hash( 'sha256', DB_NAME . ':' . $wpdb->posts . ':' . $key ), 0, 55 );
+    $acquired = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock ) );
+    if ( '1' !== (string) $acquired ) {
+        return new WP_Error( 'fc_request_busy', 'Permintaan belum tersimpan. Coba kirim lagi.' );
+    }
+    try {
+        // Gunakan pembacaan langsung agar dua proses melihat entri terbaru setelah memperoleh kunci.
+        $existing = $wpdb->get_var( $wpdb->prepare(
+            "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s AND post_status = %s AND post_name = %s LIMIT 1",
+            'permintaan', 'private', $key
+        ) );
+        if ( $existing ) {
+            return (int) $existing;
+        }
+        $json = wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+        if ( $json === false ) {
+            return new WP_Error( 'fc_request_json', 'Permintaan belum tersimpan. Periksa isian dan coba lagi.' );
+        }
+        return wp_insert_post( wp_slash( array(
+            'post_type' => 'permintaan', 'post_status' => 'private', 'post_name' => $key,
+            'post_title' => 'Permintaan Pelatihan', 'post_content' => $json,
+            'comment_status' => 'closed', 'ping_status' => 'closed',
+        ) ), true );
+    } finally {
+        $wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+    }
+}
+
+function fc_request_flash( array $data ): bool {
+    $key = bin2hex( random_bytes( 24 ) );
+    if ( ! set_transient( 'fc_request_' . $key, $data, 5 * MINUTE_IN_SECONDS ) ) {
+        return false;
+    }
+    $saved = setcookie( 'fc_request_feedback', $key, array(
+        'expires' => time() + 5 * MINUTE_IN_SECONDS, 'path' => '/',
+        'secure' => is_ssl(), 'httponly' => true, 'samesite' => 'Lax',
+    ) );
+    if ( ! $saved ) {
+        delete_transient( 'fc_request_' . $key );
+    }
+    return $saved;
+}
+
+function fc_request_feedback( string $source, int $id ): array {
+    $key = fc_request_text( $_COOKIE, 'fc_request_feedback' );
+    if ( ! preg_match( '/^[a-f0-9]{48}$/D', $key ) ) {
+        return array();
+    }
+    $state = get_transient( 'fc_request_' . $key );
+    if ( ! is_array( $state ) || $state['source'] !== $source || $state['id'] !== $id ) {
+        return array();
+    }
+    if ( ! $state['success'] ) {
+        delete_transient( 'fc_request_' . $key );
+    }
+    return $state;
+}
+
+add_action( 'template_redirect', static function () {
+    if ( is_singular( 'pelatihan' ) || is_page( 'pendaftaran' ) ) {
+        nocache_headers();
+    }
+} );
+
+add_action( 'admin_post_fc_training_request', 'fc_request_handle' );
+add_action( 'admin_post_nopriv_fc_training_request', 'fc_request_handle' );
+function fc_request_handle() {
+    if ( ( $_SERVER['REQUEST_METHOD'] ?? '' ) !== 'POST' ) {
+        wp_die( 'Gunakan formulir pelatihan untuk membuat permintaan.', '', array( 'response' => 405 ) );
+    }
+    nocache_headers();
+    $source = fc_request_text( $_POST, 'source' );
+    $token = fc_request_text( $_POST, 'request_token' );
+    $nonce = fc_request_text( $_POST, 'fc_request_nonce' );
+    $id = filter_var( fc_request_text( $_POST, 'training_id' ), FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 0 ) ) );
+    if ( ! in_array( $source, array( 'detail', 'pendaftaran' ), true ) || $id === false
+        || ! preg_match( '/^[a-f0-9]{32}$/D', $token )
+        || ! wp_verify_nonce( $nonce, fc_request_action( $source, $id, $token ) ) ) {
+        wp_die( 'Formulir kedaluwarsa atau tidak valid. Buka kembali halaman pelatihan.', '', array( 'response' => 403 ) );
+    }
+
+    $training = fc_request_training( $id );
+    if ( ( $id > 0 || $source === 'detail' ) && ! $training ) {
+        wp_die( 'Pelatihan ini tidak tersedia.', '', array( 'response' => 400 ) );
+    }
+
+    list( $values, $errors ) = fc_request_validate( $_POST, $source, $training );
+    $state = array( 'source' => $source, 'id' => $id, 'success' => false, 'errors' => $errors, 'values' => $values, 'token' => $token );
+    if ( ! $errors ) {
+        $saved = fc_request_store( $values, $token );
+        if ( is_wp_error( $saved ) || ! $saved ) {
+            $state['errors']['form'] = is_wp_error( $saved ) && $saved->get_error_code() === 'fc_request_busy'
+                ? $saved->get_error_message() : 'Permintaan belum tersimpan. Coba kirim lagi.';
+        } else {
+            $state = array( 'source' => $source, 'id' => $id, 'success' => true );
+        }
+    }
+    if ( ! fc_request_flash( $state ) ) {
+        wp_die( $state['success'] ? 'Permintaan diterima.' : 'Formulir tidak dapat ditampilkan ulang. Buka kembali halaman pelatihan.', '',
+            array( 'response' => $state['success'] ? 200 : 503 ) );
+    }
+    $return = $source === 'detail' ? get_permalink( $training ) : fc_registration_url( $id );
+    wp_safe_redirect( $return . '#permintaan', 303 );
+    exit;
+}
+```
+
+#### `wp-content/plugins/fresh-consultant-core/fresh-consultant-core.php`
+
+Tambahkan di baris 12 setelah `require_once __DIR__ . '/includes/training-fields.php';`.
+
+```php
+require_once __DIR__ . '/includes/requests.php';
+```
+
+#### `wp-content/plugins/fresh-consultant-core/includes/training.php`
+
+Di dalam `register_post_type( 'pelatihan', ... )`, tambahkan opsi berikut tepat setelah `'has_archive' => false` dan sebelum `'rewrite'`, di sekitar baris 16. Ini mencegah WordPress membaca `?pelatihan=ID` sebagai query bawaan tipe konten. Detail tetap memakai rute `/pelatihan/slug/`.
+
+```php
+'query_var'     => false,
+```
+
+```bash
+php -l wp-content/plugins/fresh-consultant-core/includes/requests.php
+php -l wp-content/plugins/fresh-consultant-core/includes/training.php
+php -l wp-content/plugins/fresh-consultant-core/fresh-consultant-core.php
+wp rewrite flush
+wp post-type get permintaan --fields=name,public,publicly_queryable,show_in_rest
+```
+
+**Cek.** Menu **Permintaan Pelatihan** muncul di WP Admin dan detail pelatihan lama masih terbuka. Jalankan `wp rewrite flush` sekali setelah opsi rute berubah.
+
+### 3. Pasang formulir singkat pada detail
+
+Formulir memakai enam kolom dari mockup detail. Judul ditampilkan dari pelatihan aktif dan dibaca kembali oleh server saat dikirim. Pastikan langkah 2 selesai sebelum mengganti sidebar.
+
+#### `wp-content/themes/fresh-consultant/inc/request-view.php`
+
+Buat file ini dan salin seluruh blok mulai baris 1.
+
+```php
+<?php
+defined( 'ABSPATH' ) || exit;
+
+function fc_form_feedback( array $state ): void {
+    if ( ! empty( $state['success'] ) ) {
+        echo '<p class="fc-feedback fc-feedback-ok" role="status">Permintaan pelatihan diterima.</p>';
+        return;
+    }
+    if ( ! empty( $state['errors'] ) ) {
+        printf( '<p id="fc-form-error" class="fc-feedback fc-feedback-error" role="alert" tabindex="-1">%s</p>',
+            esc_html( $state['errors']['form'] ?? 'Periksa kolom yang ditandai, lalu kirim kembali.' )
+        );
+    }
+}
+
+function fc_form_hidden( string $source, int $id, array $state ): void {
+    $token = $state['token'] ?? bin2hex( random_bytes( 16 ) );
+    foreach ( array( 'action' => 'fc_training_request', 'source' => $source, 'training_id' => $id, 'request_token' => $token ) as $key => $value ) {
+        printf( '<input type="hidden" name="%s" value="%s">', esc_attr( $key ), esc_attr( (string) $value ) );
+    }
+    wp_nonce_field( fc_request_action( $source, $id, $token ), 'fc_request_nonce', false );
+}
+
+function fc_form_field( string $key, array $state, ?string $fixed = null, bool $required = true ): void {
+    $fields = array(
+        'title' => array( 'Judul Pelatihan', 'text', 150, '' ),
+        'participants' => array( 'Jumlah Peserta', 'number', 0, '' ),
+        'company' => array( 'Nama Perusahaan', 'text', 150, 'organization' ),
+        'name' => array( 'Nama Lengkap', 'text', 150, 'name' ),
+        'email' => array( 'Email', 'email', 254, 'email' ),
+        'phone' => array( 'No. HP', 'tel', 40, 'tel' ),
+        'message' => array( 'Pesan', 'textarea', 2000, '' ),
+    );
+    list( $label, $type, $max, $autocomplete ) = $fields[ $key ];
+    $id = 'fc-field-' . $key;
+    $value = $fixed ?? ( $state['values'][ $key ] ?? '' );
+    $error = $state['errors'][ $key ] ?? '';
+    $attributes = sprintf( 'id="%s" name="%s"', esc_attr( $id ), esc_attr( $key ) );
+    if ( $required && $fixed === null ) {
+        $attributes .= ' required';
+    }
+    if ( $fixed !== null ) {
+        $attributes .= ' readonly';
+    }
+    if ( $max > 0 ) {
+        $attributes .= ' maxlength="' . esc_attr( $max ) . '"';
+    }
+    if ( $type === 'number' ) {
+        $attributes .= ' min="1" step="1"';
+    }
+    if ( $autocomplete !== '' ) {
+        $attributes .= ' autocomplete="' . esc_attr( $autocomplete ) . '"';
+    }
+    if ( $error !== '' ) {
+        $attributes .= ' aria-invalid="true" aria-describedby="' . esc_attr( $id . '-error' ) . '"';
+    }
+
+    echo '<div class="fc-form-field">';
+    printf( '<label for="%s">%s%s</label>', esc_attr( $id ), esc_html( $label ),
+        $required && $fixed === null ? ' <span class="fc-required" aria-hidden="true">*</span>' : ''
+    );
+    if ( $type === 'textarea' ) {
+        printf( '<textarea %s rows="4">%s</textarea>', $attributes, esc_textarea( (string) $value ) );
+    } else {
+        printf( '<input type="%s" %s value="%s">', esc_attr( $type ), $attributes, esc_attr( (string) $value ) );
+    }
+    if ( $error !== '' ) {
+        printf( '<p id="%s" class="fc-field-error">%s</p>', esc_attr( $id . '-error' ), esc_html( $error ) );
+    }
+    echo '</div>';
+}
+
+function fc_registration_first_step( array $state ): int {
+    $errors = $state['errors'] ?? array();
+    if ( array_intersect( array_keys( $errors ), array( 'title', 'participants', 'company' ) ) ) {
+        return 0;
+    }
+    if ( array_intersect( array_keys( $errors ), array( 'name', 'email', 'phone', 'message' ) ) ) {
+        return 1;
+    }
+    return isset( $errors['form'] ) ? 2 : 0;
+}
+```
+
+#### `wp-content/themes/fresh-consultant/functions.php`
+
+Tambahkan setelah `require_once get_template_directory() . '/inc/presentation.php';` di baris 33.
+
+```php
+require_once get_template_directory() . '/inc/request-view.php';
+```
+
+#### `wp-content/themes/fresh-consultant/template-parts/request-detail.php`
+
+Buat file ini dan salin seluruh blok mulai baris 1.
+
+```php
+<?php
+$training = fc_request_training( (int) ( $args['post_id'] ?? 0 ) );
+if ( ! $training ) {
+    return;
+}
+$state = fc_request_feedback( 'detail', $training->ID );
+?>
+<aside class="fc-detail-aside" id="permintaan" aria-labelledby="fc-aside-title">
+    <h2 class="fc-visually-hidden" id="fc-aside-title">Permintaan Pelatihan</h2>
+    <?php fc_form_feedback( $state ); ?>
+    <form class="fc-request-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+        <?php fc_form_hidden( 'detail', $training->ID, $state ); ?>
+        <?php foreach ( array( 'name', 'company', 'email', 'phone', 'title', 'message' ) as $key ) : ?>
+            <?php fc_form_field( $key, $state, $key === 'title' ? get_the_title( $training ) : null ); ?>
+        <?php endforeach; ?>
+        <button type="submit" class="fc-button">Daftar Pelatihan Sekarang</button>
+    </form>
+</aside>
+```
+
+#### `wp-content/themes/fresh-consultant/single-pelatihan.php`
+
+Ganti elemen `<aside class="fc-detail-aside" ...>` lama beserta isinya, dari baris 113 sampai `</aside>` di baris 122, dengan satu baris berikut. Bagian ini berada tepat setelah `</article>` dan sebelum penutup pembungkus dua kolom.
+
+```php
+<?php get_template_part( 'template-parts/request-detail', null, array( 'post_id' => $post_id ) ); ?>
+```
+
+**Cek.** Buka detail pelatihan dan pastikan judul pada sidebar terbaca serta keenam kolom muncul. Kirim dengan data fiktif, lalu periksa sumber `detail` di **WP Admin → Permintaan Pelatihan**.
+
+### 4. Buat halaman pendaftaran dan navigasi tiga langkah
+
+Gunakan [Design1.3](../source/Design1.3.png) sebagai referensi panel kiri, indikator langkah, dan formulir. JavaScript menampilkan satu kelompok pada satu waktu, mempertahankan nilai di halaman, dan menampilkan ringkasan sebelum kirim. Jika JavaScript dimatikan, Informasi Pelatihan serta Data Kontak tetap tampil dan formulir bisa dikirim langsung.
+
+Ambil potongan foto panel dari mockup yang sudah disediakan. Perintah berikut memakai Python dengan Pillow dan menyimpan hasil dalam folder tema.
+
+```bash
+python3 - <<'PY_ASSET'
+from PIL import Image
+from pathlib import Path
+
+assets = Path('wp-content/themes/fresh-consultant/assets')
+assets.mkdir(exist_ok=True)
+with Image.open('source/Design1.3.png') as image:
+    image.convert('RGB').crop((162, 730, 914, 1455)).save(
+        assets / 'registration-panel.webp',
+        quality=88,
+        method=6,
+    )
+PY_ASSET
+```
+
+#### `wp-content/themes/fresh-consultant/page-pendaftaran.php`
+
+Buat file ini dan salin seluruh blok mulai baris 1.
+
+```php
+<?php
+get_header();
+
+$ready = function_exists( 'fc_request_training' );
+$parameter = $ready ? fc_request_text( $_GET, 'pelatihan' ) : '';
+$id = filter_var( $parameter, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+$training = $ready && $id ? fc_request_training( (int) $id ) : null;
+$training_id = $training ? $training->ID : 0;
+$state = $ready ? fc_request_feedback( 'pendaftaran', $training_id ) : array();
+?>
+<main id="konten" class="fc-registration">
+    <div class="fc-shell fc-registration-layout">
+        <div class="fc-registration-panel">
+            <h1>Pendaftaran Pelatihan</h1>
+            <p>Lengkapi data secara bertahap</p>
+            <img src="<?php echo esc_url( fc_theme_asset( 'registration-panel.webp' ) ); ?>" width="752" height="725" alt="">
+        </div>
+        <section class="fc-registration-content" id="permintaan" aria-labelledby="fc-registration-title">
+            <h2 id="fc-registration-title">Daftarkan kebutuhan pelatihan Anda</h2>
+            <?php if ( ! $ready ) : ?>
+                <p>Formulir pendaftaran belum tersedia.</p>
+            <?php else : ?>
+                <?php if ( isset( $_GET['pelatihan'] ) && ! $training ) : ?>
+                    <p class="fc-feedback" role="status">Pelatihan dari tautan ini tidak tersedia. Isi judul pelatihan yang kamu perlukan.</p>
+                <?php endif; ?>
+                <?php fc_form_feedback( $state ); ?>
+                <form class="fc-request-form" data-registration data-start="<?php echo esc_attr( fc_registration_first_step( $state ) ); ?>" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+                    <?php fc_form_hidden( 'pendaftaran', $training_id, $state ); ?>
+                    <div class="fc-step-progress" data-progress hidden>
+                        <div class="fc-step-bars" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <p data-progress-label aria-live="polite"></p>
+                    </div>
+                    <fieldset data-step="Informasi Pelatihan">
+                        <legend>Informasi Pelatihan</legend>
+                        <div class="fc-form-grid">
+                            <?php fc_form_field( 'title', $state, $training ? get_the_title( $training ) : null ); ?>
+                            <?php fc_form_field( 'participants', $state ); ?>
+                        </div>
+                        <?php fc_form_field( 'company', $state ); ?>
+                    </fieldset>
+                    <fieldset data-step="Data Kontak">
+                        <legend>Data Kontak</legend>
+                        <div class="fc-form-grid">
+                            <?php fc_form_field( 'name', $state ); ?>
+                            <?php fc_form_field( 'email', $state ); ?>
+                        </div>
+                        <?php fc_form_field( 'phone', $state ); ?>
+                        <?php fc_form_field( 'message', $state, null, false ); ?>
+                    </fieldset>
+                    <fieldset data-step="Tinjau dan Kirim" hidden>
+                        <legend>Tinjau dan Kirim</legend>
+                        <dl class="fc-request-review" data-review></dl>
+                    </fieldset>
+                    <div class="fc-request-actions">
+                        <button type="button" class="fc-button fc-button-back" data-back hidden>Kembali</button>
+                        <button type="button" class="fc-button" data-next hidden>Selanjutnya <?php fc_theme_icon( 'next' ); ?></button>
+                        <button type="submit" class="fc-button" data-submit>Kirim Pendaftaran</button>
+                    </div>
+                </form>
+            <?php endif; ?>
+        </section>
+    </div>
+</main>
+<?php get_footer(); ?>
+```
+
+#### `wp-content/themes/fresh-consultant/assets/registration.js`
+
+Buat file ini dan salin seluruh blok mulai baris 1.
+
+```javascript
+(() => {
+    const form = document.querySelector('[data-registration]');
+    if (!form) return;
+
+    const steps = [...form.querySelectorAll('[data-step]')];
+    const progress = form.querySelector('[data-progress]');
+    const label = form.querySelector('[data-progress-label]');
+    const bars = [...progress.querySelectorAll('.fc-step-bars span')];
+    const back = form.querySelector('[data-back]');
+    const next = form.querySelector('[data-next]');
+    const submit = form.querySelector('[data-submit]');
+    const review = form.querySelector('[data-review]');
+    let current = Number(form.dataset.start) || 0;
+
+    function renderReview() {
+        const entries = [];
+        steps.slice(0, 2).forEach(step => {
+            step.querySelectorAll('input, textarea').forEach(field => {
+                const term = document.createElement('dt');
+                const description = document.createElement('dd');
+                term.textContent = field.labels[0].textContent.replace(/\s*\*\s*$/, '').trim();
+                description.textContent = field.value.trim() || 'Tidak diisi';
+                entries.push(term, description);
+            });
+        });
+        review.replaceChildren(...entries);
+    }
+
+    function show(step, moveFocus = false) {
+        current = step;
+        steps.forEach((panel, index) => { panel.hidden = index !== step; });
+        bars.forEach((bar, index) => bar.classList.toggle('fc-step-current', index <= step));
+        label.textContent = `Langkah ${step + 1} dari ${steps.length}. ${steps[step].dataset.step}`;
+        back.hidden = step === 0;
+        next.hidden = step === steps.length - 1;
+        submit.hidden = !next.hidden;
+        if (next.hidden) renderReview();
+        if (moveFocus) {
+            const legend = steps[step].querySelector('legend');
+            legend.tabIndex = -1;
+            legend.focus();
+        }
+    }
+
+    function firstInvalid(step) {
+        return [...steps[step].querySelectorAll('input, textarea')].find(field => {
+            if (field.name === 'phone') {
+                const value = field.value.trim();
+                const count = value.replace(/[^0-9]/g, '').length;
+                const phoneIsValid = /^\+?[0-9 ()-]+$/.test(value) && count >= 7 && count <= 15;
+                field.setCustomValidity(value && !phoneIsValid ? 'Masukkan nomor telepon dengan 7–15 digit.' : '');
+            }
+            if (field.name === 'participants') {
+                field.setCustomValidity(field.value && !/^[1-9][0-9]*$/.test(field.value) ? 'Masukkan jumlah peserta minimal 1.' : '');
+            }
+            return !field.validity.valid;
+        });
+    }
+
+    function advance() {
+        const invalid = firstInvalid(current);
+        if (invalid) {
+            invalid.reportValidity();
+            return;
+        }
+        show(current + 1, true);
+    }
+
+    back.addEventListener('click', () => show(current - 1, true));
+    next.addEventListener('click', advance);
+    form.addEventListener('submit', event => {
+        if (current < steps.length - 1) {
+            event.preventDefault();
+            advance();
+            return;
+        }
+        for (let index = 0; index < steps.length - 1; index += 1) {
+            const invalid = firstInvalid(index);
+            if (invalid) {
+                event.preventDefault();
+                show(index);
+                invalid.reportValidity();
+                return;
+            }
+        }
+    });
+
+    form.noValidate = true;
+    progress.hidden = false;
+    show(current);
+    const invalid = steps[current].querySelector('[aria-invalid="true"]');
+    if (invalid) {
+        invalid.focus();
+    } else if (current > 0) {
+        document.querySelector('#fc-form-error')?.focus();
+    }
+})();
+```
+
+#### `wp-content/themes/fresh-consultant/functions.php`
+
+Setelah baris `require_once ... /inc/request-view.php` dari langkah 3, yang menjadi baris 34 pada kerangka Fase 03, tambahkan hook berikut.
+
+```php
+add_action( 'wp_enqueue_scripts', static function () {
+    if ( is_page( 'pendaftaran' ) ) {
+        $file = '/assets/registration.js';
+        wp_enqueue_script( 'fresh-consultant-registration', get_theme_file_uri( $file ), array(),
+            (string) filemtime( get_theme_file_path( $file ) ), true );
+    }
+} );
+```
+
+Di WP Admin, buka **Pages → Add New Page**, isi judul **Pendaftaran**, pastikan slug `pendaftaran`, lalu klik **Publish**. Isi editor boleh kosong karena WordPress memilih `page-pendaftaran.php` berdasarkan slug. Jika halaman dengan slug tersebut sudah ada, buka dan pastikan statusnya **Published**.
+
+```bash
+php -l wp-content/themes/fresh-consultant/page-pendaftaran.php
+node --check wp-content/themes/fresh-consultant/assets/registration.js
+wp post list --post_type=page --name=pendaftaran --fields=ID,post_name,post_status
+```
+
+**Cek.** Buka [pendaftaran umum](http://127.0.0.1:8081/pendaftaran/) dan cek judul kosong bisa diisi. Tambahkan `?pelatihan=ID_PELATIHAN` dengan ID terbit untuk memastikan judul otomatis terisi. ID tidak valid menampilkan formulir umum beserta petunjuk pengisian.
+
+#### Hasil eksekusi langkah 4 — 8 Desember 2026
+
+- Tambahkan `page-pendaftaran.php`, `assets/registration.js`, dan `assets/registration-panel.webp` dalam tema. Potong foto panel dari `Design1.3.png` menggunakan blok Pillow di atas.
+- Muat `inc/request-view.php` setelah `inc/presentation.php` di `functions.php`; file helper dari langkah 3 sebelumnya ada di disk, tetapi belum termuat sehingga detail mengembalikan HTTP 500. Tambahkan hook pemuatan JavaScript sesuai blok langkah 4. Detail kembali merespons HTTP 200.
+- Terapkan blok CSS formulir dari langkah 5 pada akhir `style.css` agar tampilan dan status tersembunyi tiap langkah berfungsi saat halaman dibuat. Sambungan CTA detail dan header masih dijadwalkan pada langkah 5.
+- Halaman WordPress `pendaftaran` dibuat dan terbit dengan ID `40`. URL umum, URL dengan ID terbit `12`, dan URL dengan ID tidak valid semuanya merespons HTTP 200.
+- Pemeriksaan browser mengonfirmasi judul **Keselamatan Dasar** terisi dan terkunci untuk ID valid. Jalur umum dan ID tidak valid memberi kolom judul kosong yang bisa diedit. Jumlah peserta 0 tertahan pada langkah pertama. Tombol **Selanjutnya** dan **Kembali** mempertahankan isian sampai tinjauan. Foto panel termuat dan layout tidak mengalami overflow pada 360, 768, serta 1440 px. Uji ini berhenti pada layar tinjauan sebelum menyimpan permintaan ke database proyek.
+
+```bash
+php -l wp-content/themes/fresh-consultant/functions.php
+php -l wp-content/themes/fresh-consultant/page-pendaftaran.php
+node --check wp-content/themes/fresh-consultant/assets/registration.js
+wp rewrite flush
+wp post create --post_type=page --post_status=publish --post_title=Pendaftaran --post_name=pendaftaran --porcelain
+wp post list --post_type=page --name=pendaftaran --post_status=publish --fields=ID,post_name,post_status
+git diff --check
+```
+
+### 5. Sambungkan CTA, header, dan CSS
+
+Ubah tautan pada detail dan header setelah halaman pendaftaran terbit. Tautan detail membawa ID pelatihan. Tombol header membuka pendaftaran umum. Tautan menu **Kontak** tetap menuju informasi telepon dan email pada footer.
+
+#### `wp-content/themes/fresh-consultant/single-pelatihan.php`
+
+Ganti baris 34 yang memuat `href="#jadwal"` dan teks **Lihat Jadwal Pelatihan** di hero dengan blok ini.
+
+```php
+<?php if ( fc_request_training( $post_id ) ) : ?>
+    <a class="fc-button" href="<?php echo esc_url( fc_registration_url( $post_id ) ); ?>">Daftar Pelatihan Sekarang</a>
+<?php else : ?>
+    <a class="fc-button" href="#jadwal">Lihat Jadwal Pelatihan</a>
+<?php endif; ?>
+```
+
+#### `wp-content/themes/fresh-consultant/header.php`
+
+Ganti baris pertama `<?php $links = fc_theme_navigation(); ?>` dengan blok berikut.
+
+```php
+<?php
+$links = fc_theme_navigation();
+$contact_url = function_exists( 'fc_registration_url' ) ? fc_registration_url() : home_url( '/' ) . '#kontak';
+?>
+```
+
+Ganti elemen tautan berkelas `fc-contact-link` di baris 43 lama dengan tautan berikut.
+
+```php
+<a class="fc-button fc-contact-link" href="<?php echo esc_url( $contact_url ); ?>">Hubungi Kami</a>
+```
+
+Di menu ponsel `<details class="fc-nav">`, tambahkan tautan berikut setelah `endforeach` dan sebelum `</nav>` pada baris 51 lama.
+
+```php
+<a href="<?php echo esc_url( $contact_url ); ?>">Hubungi Kami</a>
+```
+
+#### `wp-content/themes/fresh-consultant/style.css`
+
+Blok CSS di bawah sudah diterapkan saat langkah 4. Gunakan blok ini jika mengulang instalasi dari Fase 03 dan file belum memuat penanda `/* Formulir pelatihan */`. Tempatkan di akhir file setelah aturan media query terakhir. Grid Fase 03 menempatkan sidebar setelah artikel pada ponsel.
+
+```css
+/* Formulir pelatihan */
+.fc-request-form [hidden] { display: none !important; }
+.fc-request-form input, .fc-request-form textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: 2.95rem;
+    border: 1px solid #aab6c5;
+    border-radius: 1.45rem;
+    padding: .64rem 1rem;
+    background: white;
+    color: var(--fc-ink);
+    font: inherit;
+}
+.fc-request-form textarea { border-radius: 1.1rem; resize: vertical; }
+.fc-request-form input[readonly] { background: var(--fc-panel); }
+.fc-request-form [aria-invalid="true"] { border-color: #ad1733; }
+.fc-request-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.fc-request-form fieldset + fieldset { margin-top: 1.4rem; }
+.fc-request-form legend {
+    width: 100%;
+    margin-bottom: 1rem;
+    padding: 0 0 .55rem;
+    border-bottom: 1px solid var(--fc-line);
+    color: var(--fc-blue);
+    font: 650 1.1rem/1.3 var(--fc-font);
+}
+.fc-form-field { min-width: 0; margin-bottom: 1rem; }
+.fc-form-field label { display: block; margin-bottom: .25rem; font-weight: 650; }
+.fc-required, .fc-field-error { color: #ad1733; }
+.fc-field-error { margin: .25rem 0 0; font-size: .875rem; }
+.fc-feedback { padding: .75rem 1rem; border-radius: .55rem; background: var(--fc-panel); color: var(--fc-ink); }
+.fc-feedback-error { border-inline-start: .22rem solid #ad1733; }
+.fc-feedback-ok { border-inline-start: .22rem solid #168346; }
+.fc-request-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6rem; margin-top: .7rem; }
+.fc-button-back { border-color: var(--fc-blue); background: white; color: var(--fc-blue); }
+.fc-button-back:hover { background: var(--fc-tint); color: var(--fc-blue); }
+.fc-registration { padding-block: clamp(2.1rem, 7.65vw, 7rem) clamp(3.25rem, 9.5vw, 8.6rem); background: var(--fc-panel); }
+.fc-registration-layout { display: grid; background: white; border-radius: .7rem; overflow: hidden; }
+.fc-registration-panel { display: grid; align-content: space-between; padding: clamp(1.25rem, 2vw, 1.65rem) clamp(1.25rem, 2vw, 1.6rem) 0; background: linear-gradient(#000d27, #1c4896); color: white; }
+.fc-registration-panel h1 { margin: 0 0 .75rem; color: white; font-size: clamp(1.8rem, 2.9vw, 2.2rem); overflow-wrap: anywhere; }
+.fc-registration-panel p { margin: 0 0 1rem; }
+.fc-registration-panel img { width: calc(100% + 2 * clamp(1.25rem, 2vw, 1.6rem)); max-width: none; margin-inline: calc(-1 * clamp(1.25rem, 2vw, 1.6rem)); align-self: end; }
+.fc-registration-content { min-width: 0; padding: clamp(1.2rem, 3.4vw, 3.05rem) clamp(1rem, 2vw, 1.55rem); }
+.fc-registration-content h2 { margin: 0 0 .8rem; font-size: clamp(1.35rem, 2vw, 1.65rem); }
+.fc-step-progress { margin-bottom: 2rem; }
+.fc-step-progress p { margin: .4rem 0 0; color: var(--fc-muted); font-size: .875rem; }
+.fc-step-bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
+.fc-step-bars span { display: block; height: .32rem; border-radius: 1rem; background: #d5dbe2; }
+.fc-step-bars .fc-step-current { background: #168346; }
+.fc-request-review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: .55rem 1rem; margin: .1rem 0 1rem; overflow-wrap: anywhere; }
+.fc-request-review dt { font-weight: 650; }
+.fc-request-review dd { margin: 0; white-space: pre-wrap; }
+
+@media (min-width: 40rem) {
+    .fc-form-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1rem; }
+}
+
+@media (min-width: 56rem) {
+    .fc-registration-layout { grid-template-columns: minmax(0, 27.5%) minmax(0, 1fr); min-height: 33rem; }
+}
+
+@media (max-width: 55.99rem) {
+    .fc-registration-panel img { display: none; }
+    .fc-registration-panel { padding-bottom: .7rem; }
+}
+```
+
+**Cek.** CTA di detail membuka `/pendaftaran/?pelatihan=ID`. Tautan **Hubungi Kami** di layar desktop dan menu ponsel membuka `/pendaftaran/`. Di lebar 360 px, panel judul pendaftaran berada sebelum formulir dan sidebar detail berada setelah artikel.
+
+### 6. Verifikasi dan tutup Fase 04
+
+Gunakan isian fiktif seperti `PT Demo`, `uji@example.test`, dan `+62 812 3456 7890`. Catat hasil dengan data fiktif dan gunakan placeholder untuk kata sandi, nonce, token, dan cookie.
+
+| Uji | Langkah manual | Hasil yang harus terlihat |
+| --- | --- | --- |
+| U-05 validasi | Dari tab **Network**, ulangi POST formulir detail dengan email tidak valid. Setelah pesan muncul, perbaiki email di formulir. | Pesan muncul dekat email, isian lain bertahan, dan URL bersih dari isian pribadi. Admin menerima satu entri dengan sumber `detail`. |
+| U-05 duplikasi | Ulangi POST `admin-post.php` dengan payload dan token yang sama memakai **Edit and Resend** di Firefox, atau **Copy as cURL** lalu jalankan perintah dua kali untuk data fiktif. Muat ulang halaman setelah redirect. | Jumlah entri baru bertambah tepat satu. Setelah refresh, browser tetap pada permintaan GET. |
+| U-06 | Buka CTA detail, coba jumlah peserta 0, isi data valid, lalu maju, kembali, dan tinjau. Ulangi dari **Hubungi Kami** dan sekali lagi dengan JavaScript dimatikan. | Judul terisi dari detail, judul bisa diketik pada jalur umum, data bertahan saat kembali, dan mode satu halaman tanpa JavaScript juga menyimpan sumber `pendaftaran`. |
+| U-07 | Kirim pesan fiktif berisi markup. Ulangi POST lokal setelah mengganti nilai nonce. Coba buka pendaftaran dengan ID privat. Akses URL publik entri dan coba halaman admin dengan akun Subscriber uji. | Markup dirender aman, nonce salah memberi HTTP 403, ID privat membuka formulir umum, dan admin yang berwenang bisa membaca entri privat. |
+| Admin dan tema | Buka **Permintaan Pelatihan** dan klik entri kedua sumber. Di instalasi uji, aktifkan tema WordPress standar sementara, periksa entri, lalu aktifkan kembali **Fresh Consultant**. | Daftar menampilkan ID, sumber, dan waktu. Isi lengkap tetap terbaca selama plugin aktif. |
+| Layout dan keyboard | Periksa pendaftaran dan detail pada 360, 768, dan 1440 px. Gunakan Tab dan Enter untuk pindah kolom dan menjalankan tombol. | Tidak ada overflow horizontal, fokus terbaca, pesan validasi dekat dengan kolom, dan indikator langkah mengikuti formulir. |
+
+```bash
+find wp-content/themes/fresh-consultant wp-content/plugins/fresh-consultant-core -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
+node --check wp-content/themes/fresh-consultant/assets/registration.js
+wp post list --post_type=permintaan --post_status=private --fields=ID,post_date --format=table
+curl --noproxy '*' -sS -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:8081/wp-json/wp/v2/permintaan'
+git diff --check
+git status --short --untracked-files=all
+```
+
+Validasi HTML bawaan mungkin mencegah email salah terkirim dari layar. Untuk memeriksa respons server U-05 dan U-07, ubah data fiktif dari permintaan yang sudah tertangkap di tab **Network**. Perintah daftar entri hanya menampilkan ID dan waktu agar keluaran bisa dicatat tanpa menyalin data kontak.
+
+**Hasil uji panduan.** Di salinan terpisah, kedua jalur POST tersimpan, dua POST serentak dengan token yang sama menghasilkan satu entri, dan refresh tidak menambah entri. Email tidak valid memulihkan isian dan token. Nonce salah ditolak. Judul hasil simpan berasal dari pelatihan aktif, ID privat membawa pengunjung ke formulir umum, dan jalur REST serta URL publik entri memberi 404. Pemeriksaan capability membedakan admin dari Subscriber uji. Uji browser juga mencakup peserta nol, maju dengan Enter, kembali, tinjauan, dan konfirmasi. Formulir pendaftaran diperiksa pada 360, 768, dan 1440 px. Pemeriksaan pada instalasi proyek, pergantian tema, dan verifikasi Firefox dilakukan ketika fase dikerjakan.
+
+Setelah semua hasil lokal tercatat, centang [indikator Fase 04](phases/04-formulir-dan-admin.md#indikator-lulus). Pesan commit yang direncanakan adalah `feat: add training request flows`.
+
+```markdown
+### Hasil pengerjaan Fase 04
+
+- **Tanggal dan langkah** …
+- **File, baris, dan diff** …
+- **Tindakan di WP Admin** …
+- **Perintah dan hasil** …
+- **Skenario uji, hasil, dan perbaikan** …
+```
