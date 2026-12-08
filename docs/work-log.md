@@ -2723,3 +2723,5 @@ Photorealistic editorial website photograph for an Indonesian professional train
 - Impor pertama memasang 26 Featured Image. Impor ulang melaporkan 0 pembaruan. Pemeriksaan melalui `wp eval` menemukan tepat tiga lampiran demo, 26 pelatihan dengan lampiran yang sesuai kategori, dan teks alternatif pada setiap lampiran.
 - Katalog pada 360 dan 1440 px menampilkan tiga foto yang berbeda di kedua kelompok tanpa overflow horizontal. Pada detail **Operator Gudang**, foto Operasional dimuat dengan teks alternatif yang benar. Potongan kartu juga diperiksa secara visual pada 1200 px.
 - `php -l fixtures/training-demo.php`, `php -l fixtures/training-images.php`, dan `git diff --check` lulus. Git melacak sumber WebP di `fixtures/images/`. Salinan dalam `wp-content/uploads/` diabaikan dan dibentuk kembali saat impor.
+
+Commit `5e4dad6` (`feat: add category photos to training demos`) sudah di-push ke `main`. `git ls-remote --exit-code origin refs/heads/main` mengonfirmasi hash rilis sama dengan commit lokal setelah push.
