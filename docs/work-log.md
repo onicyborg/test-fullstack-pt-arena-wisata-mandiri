@@ -2662,3 +2662,15 @@ git diff --check
 git check-ignore wp-config.php wp-admin/index.php wp-includes/version.php wp-content/uploads/2026/demo.jpg .env database.sql
 git status --short --branch
 ```
+
+### Commit dan pengiriman
+
+Commit rilis `f6eace0` (`chore: verify Fresh Consultant release`) sudah di-push ke `main`. Pemeriksaan `git ls-remote` mengembalikan hash yang sama dengan commit lokal. Core, konfigurasi lokal, kredensial, unggahan, dan dump tidak termasuk dalam commit. Server PHP dan instance MySQL sementara dihentikan setelah pengujian.
+
+```bash
+git commit -m "chore: verify Fresh Consultant release"
+git push origin main
+git ls-remote --exit-code origin refs/heads/main
+```
+
+Rilis siap dikirim melalui formulir tes. Pengiriman URL repositori oleh kandidat belum tercatat.

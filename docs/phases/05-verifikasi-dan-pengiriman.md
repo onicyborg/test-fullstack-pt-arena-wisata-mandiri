@@ -16,7 +16,7 @@
 
 - [x] U-01 sampai U-08 lulus pada versi rilis. Seluruh PR-01 sampai PR-09 terpenuhi. Jika PR-10 diterapkan, U-09 lulus.
 - [x] Instalasi dari README berhasil sampai demo bisa dijalankan dengan fixture. README memuat bantuan AI dan pekerjaan kandidat yang benar-benar dilakukan.
-- [ ] Commit rilis tersedia di GitHub. Isi repo telah diperiksa untuk memastikan konfigurasi lokal, kredensial, unggahan lokal, dan dump tidak ikut terkirim.
+- [x] Commit rilis tersedia di GitHub. Isi repo telah diperiksa untuk memastikan konfigurasi lokal, kredensial, unggahan lokal, dan dump tidak ikut terkirim.
 
 ## Indikator proyek selesai
 
