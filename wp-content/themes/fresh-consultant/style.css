@@ -1007,6 +1007,63 @@ h3 {
 .fc-feedback-ok {
   border-inline-start: 0.22rem solid #168346;
 }
+.fc-request-form :is(input, textarea, button) {
+  scroll-margin-block-end: 8.5rem;
+}
+.fc-request-form button:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+.fc-toast {
+  --fc-toast-tone: #ad1733;
+  position: fixed;
+  z-index: 20;
+  inset-inline-end: max(0.75rem, env(safe-area-inset-right));
+  inset-block-end: max(0.75rem, env(safe-area-inset-bottom));
+  width: min(23rem, calc(100% - 1.5rem));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0.8rem 0.65rem 0.8rem 1rem;
+  border: 1px solid var(--fc-line);
+  border-inline-start: 0.25rem solid var(--fc-toast-tone);
+  border-radius: 0.65rem;
+  background: var(--fc-white);
+  color: var(--fc-ink);
+  box-shadow: 0 0.55rem 1.4rem #141c3326;
+  overflow-wrap: anywhere;
+}
+.fc-toast[hidden] {
+  display: none;
+}
+.fc-toast[data-type="success"] {
+  --fc-toast-tone: #146c3a;
+}
+.fc-toast strong {
+  color: var(--fc-toast-tone);
+}
+.fc-toast p {
+  margin: 0.15rem 0 0;
+  line-height: 1.45;
+}
+.fc-toast-close {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--fc-panel);
+  color: var(--fc-ink);
+  font-size: 1.55rem;
+  cursor: pointer;
+}
+.fc-toast-close:hover,
+.fc-toast-close:active {
+  background: var(--fc-tint);
+  color: var(--fc-blue);
+}
 .fc-request-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1121,5 +1178,42 @@ h3 {
   }
   .fc-registration-panel {
     padding-bottom: 0.7rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes fc-rise-in {
+    from {
+      opacity: 0.55;
+      translate: 0 0.45rem;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+
+  .fc-hero-content,
+  .fc-detail-hero h1,
+  .fc-registration-panel :is(h1, p),
+  .fc-registration-content h2 {
+    animation: fc-rise-in 360ms ease-out;
+  }
+  .fc-card-enter:not(:focus-within),
+  .fc-step-enter,
+  :is(.fc-nav, .fc-training-nav)[open] > :not(summary),
+  #kurikulum details[open] > p {
+    animation: fc-rise-in 240ms ease-out;
+  }
+  @keyframes fc-toast-in {
+    from { translate: 0 0.45rem; }
+    to { translate: 0 0; }
+  }
+  .fc-toast:not([hidden]) {
+    animation: fc-toast-in 200ms ease-out;
+  }
+  .fc-step-bars span,
+  .fc-request-form :is(input, textarea) {
+    transition: background-color 160ms ease, border-color 160ms ease;
   }
 }

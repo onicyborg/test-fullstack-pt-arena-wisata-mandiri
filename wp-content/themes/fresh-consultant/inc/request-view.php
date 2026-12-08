@@ -3,14 +3,23 @@ defined( 'ABSPATH' ) || exit;
 
 function fc_form_feedback( array $state ): void {
     if ( ! empty( $state['success'] ) ) {
-        echo '<p class="fc-feedback fc-feedback-ok" role="status">Permintaan pelatihan diterima.</p>';
-        return;
-    }
-    if ( ! empty( $state['errors'] ) ) {
-        printf( '<p id="fc-form-error" class="fc-feedback fc-feedback-error" role="alert" tabindex="-1">%s</p>',
+        echo '<p class="fc-feedback fc-feedback-ok" data-request-feedback="success" role="status" tabindex="-1">Permintaan pelatihan diterima.</p>';
+    } elseif ( ! empty( $state['errors'] ) ) {
+        printf( '<p id="fc-form-error" class="fc-feedback fc-feedback-error" data-request-feedback="error" role="alert" tabindex="-1">%s</p>',
             esc_html( $state['errors']['form'] ?? 'Periksa kolom yang ditandai, lalu kirim kembali.' )
         );
     }
+    ?>
+    <div class="fc-toast" data-request-toast hidden>
+        <div>
+            <strong data-toast-title></strong>
+            <p data-toast-message></p>
+        </div>
+        <button type="button" class="fc-toast-close" aria-label="Tutup notifikasi">&times;</button>
+    </div>
+    <div class="fc-visually-hidden" data-toast-success role="status" aria-atomic="true"></div>
+    <div class="fc-visually-hidden" data-toast-error role="alert" aria-atomic="true"></div>
+    <?php
 }
 
 function fc_form_hidden( string $source, int $id, array $state ): void {
@@ -64,9 +73,9 @@ function fc_form_field( string $key, array $state, ?string $fixed = null, bool $
     } else {
         printf( '<input type="%s" %s value="%s">', esc_attr( $type ), $attributes, esc_attr( (string) $value ) );
     }
-    if ( $error !== '' ) {
-        printf( '<p id="%s" class="fc-field-error">%s</p>', esc_attr( $id . '-error' ), esc_html( $error ) );
-    }
+    printf( '<p id="%s" class="fc-field-error"%s>%s</p>',
+        esc_attr( $id . '-error' ), $error === '' ? ' hidden' : '', esc_html( $error )
+    );
     echo '</div>';
 }
 

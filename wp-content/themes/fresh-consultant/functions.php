@@ -34,9 +34,15 @@ require_once get_template_directory() . '/inc/presentation.php';
 require_once get_template_directory() . '/inc/request-view.php';
 
 add_action( 'wp_enqueue_scripts', static function () {
-    if ( is_page( 'pendaftaran' ) ) {
-        $file = '/assets/registration.js';
-        wp_enqueue_script( 'fresh-consultant-registration', get_theme_file_uri( $file ), array(),
+    $scripts = array();
+    if ( is_front_page() || is_singular( 'pelatihan' ) ) {
+        $scripts['fresh-consultant-motion'] = '/assets/motion.js';
+    }
+    if ( is_singular( 'pelatihan' ) || is_page( 'pendaftaran' ) ) {
+        $scripts['fresh-consultant-request'] = '/assets/request.js';
+    }
+    foreach ( $scripts as $handle => $file ) {
+        wp_enqueue_script( $handle, get_theme_file_uri( $file ), array(),
             (string) filemtime( get_theme_file_path( $file ) ), true );
     }
 } );

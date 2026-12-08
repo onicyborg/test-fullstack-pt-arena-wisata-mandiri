@@ -2725,3 +2725,42 @@ Photorealistic editorial website photograph for an Indonesian professional train
 - `php -l fixtures/training-demo.php`, `php -l fixtures/training-images.php`, dan `git diff --check` lulus. Git melacak sumber WebP di `fixtures/images/`. Salinan dalam `wp-content/uploads/` diabaikan dan dibentuk kembali saat impor.
 
 Commit `5e4dad6` (`feat: add category photos to training demos`) sudah di-push ke `main`. `git ls-remote --exit-code origin refs/heads/main` mengonfirmasi hash rilis sama dengan commit lokal setelah push.
+
+## 8 Desember 2026 — Animasi, validasi, dan notifikasi formulir
+
+### Perubahan pada tema
+
+1. Di `wp-content/themes/fresh-consultant/style.css`, tambahkan `fc-rise-in` untuk judul katalog, detail, dan pendaftaran serta kartu, panel langkah, menu, dan akordeon. Kartu memakai jendela animasi 240 ms dengan perpindahan 0,45 rem dan tetap terbaca sebelum skrip berjalan. `assets/motion.js` menambahkan kelas animasi saat minimal 15% kartu masuk viewport, lalu berhenti mengamati kartu tersebut. Toast memakai gerak masuk 200 ms dengan latar solid. Semua animasi baru berada di dalam `@media (prefers-reduced-motion: no-preference)`.
+
+   ```js
+   if (!isIntersecting) return;
+   target.classList.add('fc-card-enter');
+   observer.unobserve(target);
+   ```
+
+2. Di `functions.php`, muat `assets/motion.js` hanya pada katalog dan detail. Ganti `assets/registration.js` dengan `assets/request.js` yang dimuat pada detail dan pendaftaran. `setupRegistration()` mempertahankan alur tiga langkah dan ringkasan. `validationMessage()` dan `updateField()` dipakai kedua formulir untuk memeriksa kolom wajib, spasi kosong, format email, nomor telepon 7–15 digit, jumlah peserta, dan batas panjang. Saat gagal, tampilkan pesan di bawah kolom dan fokuskan kolom pertama yang perlu diperbaiki.
+
+   ```js
+   field.setAttribute('aria-invalid', 'true');
+   field.setAttribute('aria-describedby', error.id);
+   ```
+
+3. Di `inc/request-view.php`, buat elemen pesan per kolom dengan ID tetap dan markup toast dengan tombol **Tutup notifikasi**. Di `assets/request.js`, status berhasil berasal dari konfirmasi server dan diumumkan melalui `role="status"`. Kesalahan validasi dan penyimpanan ditampilkan serta diumumkan melalui `role="alert"`. Toast berada di kanan bawah, menerima tombol tutup dan Escape, serta mempertahankan pesan sampai ditutup atau isian diperbaiki. Tombol submit menampilkan **Mengirim…** saat menunggu redirect. Tanpa JavaScript, alur POST dan pesan bawaan WordPress tetap bisa dipakai.
+4. Pada uji penolakan penyimpanan, redirect ke `#permintaan` menggeser fokus awal kembali ke dokumen. Pindahkan fokus ke kolom salah atau ringkasan error setelah `pageshow`, bila pengguna belum memindahkan fokus. Toast diuji ulang dengan latar solid agar konten di belakang tetap tertutup selama animasi.
+
+### Verifikasi
+
+- Jalankan instalasi WordPress dan MySQL sementara dari verifikasi rilis, lalu salin perubahan tema ke sana. Gunakan data fiktif untuk semua POST.
+- Di katalog, buka bagian Sertifikasi pada 1440 px dan periksa judul serta kartu yang masuk viewport. Di detail, kirim formulir kosong lewat Enter, cek fokus pada Nama Lengkap, lengkapi kolom, lalu cek toast **Berhasil dikirim** setelah redirect.
+- Di pendaftaran pada 360 px, uji judul berisi spasi, peserta nol, email tanpa domain yang valid, dan telepon terlalu pendek. Kesalahan muncul di kolom, fokus pindah ke kesalahan pertama, serta tombol tutup dan Escape bekerja. Pindah ke langkah kontak, kembali, buka tinjauan, lalu kirim. Isian tetap terbawa dan toast sukses tampil setelah server mengonfirmasi.
+- Di instalasi sementara, pakai filter `wp_insert_post_empty_content` untuk membuat satu skenario penyimpanan gagal. Pastikan toast **Pengiriman gagal** menampilkan pesan server, ringkasan isian masih tersedia, dan fokus kembali ke `#fc-form-error` setelah toast ditutup. Filter hanya dibuat di salinan uji.
+- U-09 lulus. Emulasi `prefers-reduced-motion: reduce` pada 768 px menghasilkan `animation-name: none` untuk judul, kartu, menu, akordeon, dan toast. Menu serta akordeon tetap dapat dibuka. Pemeriksaan visual dan ukuran viewport tidak menemukan overflow horizontal pada alur yang diuji. Kontras judul toast terhadap putih adalah 7,13:1 untuk gagal dan 6,49:1 untuk sukses.
+- Uji regresi katalog serta POST tanpa JavaScript lulus di instalasi sementara, termasuk validasi server, penyimpanan satu entri per token, dan konfirmasi setelah redirect.
+
+```bash
+php -l wp-content/themes/fresh-consultant/functions.php
+php -l wp-content/themes/fresh-consultant/inc/request-view.php
+node --check wp-content/themes/fresh-consultant/assets/motion.js
+node --check wp-content/themes/fresh-consultant/assets/request.js
+git diff --check
+```

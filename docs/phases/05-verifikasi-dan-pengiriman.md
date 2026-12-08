@@ -18,6 +18,8 @@
 - [x] Instalasi dari README berhasil sampai demo bisa dijalankan dengan fixture. README memuat bantuan AI dan pekerjaan kandidat yang benar-benar dilakukan.
 - [x] Commit rilis tersedia di GitHub. Isi repo telah diperiksa untuk memastikan konfigurasi lokal, kredensial, unggahan lokal, dan dump tidak ikut terkirim.
 
+PR-10 ditambahkan setelah verifikasi awal. U-09 lulus dengan preferensi pengurangan gerak aktif. Rincian uji ada di [work log](../work-log.md#8-desember-2026--animasi-validasi-dan-notifikasi-formulir).
+
 ## Indikator proyek selesai
 
 - [ ] Kandidat sudah mengirim URL repositori lewat formulir tes dan hasil pengiriman dicatat di log.
